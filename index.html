@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모찌 쭉쭉 GIF 메이커</title>
+<meta name="claude:search" content="사진을 올리고 마우스나 손가락으로 잡아당기면 모찌처럼 쭉 늘어났다가 말랑하게 되돌아오는 움짤을 만드는 도구. 잡는 범위와 말랑함을 조절하고, 당긴 동작을 반복 GIF로 만들거나 직접 녹화해 저장한다. 분홍빛 둥근 글씨의 한 화면짜리 이미지 변형 툴, mochi stretch gif maker, 볼 늘리기 짤 생성기.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout: 왼쪽 큰 작업대(캔버스) + 오른쪽 조절판·결과, 좁으면 한 줄로 */
+:root{--bg:#f7f0f3;--surface:#ffffff;--ink:#3b2430;--muted:#876c78;--accent:#d6427a;--accent-ink:#ffffff;--line:#ead8df;--soft:#fbe3ec;
+--display:"Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1e161a;--surface:#2a1f25;--ink:#f6e9ee;--muted:#b89aa6;--accent:#ff7fa8;--accent-ink:#2a0f1a;--line:#45313b;--soft:#3a2530}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1e161a;--surface:#2a1f25;--ink:#f6e9ee;--muted:#b89aa6;--accent:#ff7fa8;--accent-ink:#2a0f1a;--line:#45313b;--soft:#3a2530}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:16px}
+h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.15;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="wrap">
+<header>
+  <h1>모찌 쭉쭉 GIF 메이커</h1>
+  <p>사진을 잡고 당기면 쭉 늘어났다가 말랑하게 돌아와요.</p>
+</header>
+
+<div class="grid">
+
+<style>
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px;position:relative}
+.stage.drop{border-color:var(--accent);border-style:dashed}
+#view{display:block;width:100%;height:auto;border-radius:10px;touch-action:none;cursor:grab;max-height:72vh;object-fit:contain}
+#view.grab{cursor:grabbing}
+.stagebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 4px 2px}
+.tag{font-size:13px;color:var(--muted)}
+.rec{display:none;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent)}
+.rec.on{display:flex}
+.rec i{width:10px;height:10px;border-radius:50%;background:var(--accent);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+</style>
+<section class="stage" id="stage" aria-label="작업대">
+  <canvas id="view" width="800" height="800"></canvas>
+  <div class="stagebar">
+    <span class="tag" id="imgTag">예시 그림이에요. 내 사진을 넣어 보세요.</span>
+    <span class="rec" id="recTag"><i></i><span id="recTime">0.0초</span></span>
+  </div>
+</section>
+
+<style>
+.side{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-family:var(--display);font-weight:400;font-size:19px;margin:0}
+.btn{border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:600;text-align:center}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.file{display:block}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within{outline:3px solid var(--accent);outline-offset:2px;border-radius:12px}
+.row{display:grid;grid-template-columns:76px 1fr;gap:10px;align-items:center}
+.row label{font-size:14px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=color]{border:1px solid var(--line);background:var(--surface);border-radius:10px;height:36px;padding:0 8px}
+input[type=color]{width:56px;padding:3px}
+.btns{display:grid;gap:8px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+#status{min-height:1.5em;font-size:13px;color:var(--muted);margin:0}
+#out{display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:22px 12px;text-align:center;color:var(--muted);font-size:14px}
+</style>
+<div class="side">
+  <section class="panel" aria-label="조절판">
+    <label class="btn file">사진 고르기
+      <input type="file" id="file" accept="image/*">
+    </label>
+    <p class="hint">작업대에 끌어다 놓거나 붙여넣기(Ctrl+V)해도 돼요.</p>
+    <div class="row"><label for="radius">잡는 범위</label><input type="range" id="radius" min="3" max="30" value="9"></div>
+    <div class="row"><label for="strength">늘어남</label><input type="range" id="strength" min="10" max="60" value="32"></div>
+    <div class="row"><label for="soft">말랑함</label><input type="range" id="soft" min="0" max="100" value="50"></div>
+    <div class="row"><label for="bg">배경색</label><input type="color" id="bg" value="#ffffff"></div>
+    <div class="row"><label for="size">GIF 크기</label>
+      <select id="size">
+        <option value="360">작게 (360px)</option>
+        <option value="480">보통 (480px)</option>
+        <option value="720" selected>크게 (720px)</option>
+        <option value="1080">원본에 가깝게 (최대 1080px)</option>
+      </select>
+    </div>
+    <div class="btns">
+      <button class="btn primary" id="auto" type="button">방금 당긴 대로 GIF 만들기</button>
+      <button class="btn" id="record" type="button">직접 녹화 시작</button>
+    </div>
+    <p id="status" role="status">먼저 사진을 잡고 한 번 당겨 보세요.</p>
+  </section>
+
+  <section class="panel" aria-label="결과">
+    <h2>완성된 GIF</h2>
+    <div class="empty" id="empty">아직 만든 GIF가 없어요.</div>
+    <img id="out" alt="완성된 모찌 GIF" hidden>
+    <button class="btn primary" id="save" type="button" hidden>GIF 저장</button>
+    <p class="hint" id="saveHint" hidden>GIF를 우클릭하거나 길게 눌러서 저장할 수 있어요.</p>
+  </section>
+</div>
+
+</div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const view = $('view'), statusEl = $('status');
+const gl = view.getContext('webgl', {alpha:false, preserveDrawingBuffer:true, antialias:true});
+if (!gl) { statusEl.textContent = '이 브라우저에서는 WebGL을 쓸 수 없어서 동작하지 않아요.'; return; }
+
+/* ---------- 설정 ---------- */
+const settings = {v:4, radius:9, strength:32, soft:50, bg:'#ffffff', size:'720'};
+function applySettings(s){
+  if (s && s.v === settings.v) for (const k of Object.keys(settings)) if (s[k] != null) settings[k] = s[k];
+  $('radius').value = settings.radius; $('strength').value = settings.strength; $('soft').value = settings.soft;
+  $('bg').value = settings.bg; $('size').value = settings.size;
+}
+for (const k of ['radius','strength','soft','bg','size'])
+  $(k).addEventListener('input', e => { settings[k] = e.target.value; });
+try { window.claude?.hot?.snapshot(() => ({...settings})); } catch(e){}
+
+/* ---------- WebGL ---------- */
+function shader(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER,
+  'attribute vec2 p;attribute vec2 uv;uniform vec2 size;varying vec2 t;' +
+  'void main(){t=uv;gl_Position=vec4(p.x/size.x*2.-1.,1.-p.y/size.y*2.,0.,1.);}'));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER,
+  'precision mediump float;varying vec2 t;uniform sampler2D tex;void main(){gl_FragColor=texture2D(tex,t);}'));
+gl.linkProgram(prog); gl.useProgram(prog);
+const aP = gl.getAttribLocation(prog,'p'), aUV = gl.getAttribLocation(prog,'uv'), uSize = gl.getUniformLocation(prog,'size');
+const posBuf = gl.createBuffer(), uvBuf = gl.createBuffer(), idxBuf = gl.createBuffer();
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.enable(gl.BLEND);
+gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+/* ---------- 메시 상태 ---------- */
+let W = 800, H = 800, ox = 0, oy = 0, iw = 0, ih = 0, pad = 0;
+let cols = 0, rows = 0, n = 0, idxCount = 0;
+let rest, disp, vel, wgt, pos;
+let holding = false, drag = {x:0, y:0}, grabAt = null, lastGesture = null;
+
+function setImage(src, sw, sh){
+  const LONG = Math.min(1080, Math.max(480, Math.max(sw, sh))), s = LONG / Math.max(sw, sh);
+  iw = Math.round(sw * s); ih = Math.round(sh * s);
+  pad = Math.round(LONG * 0.27);
+  W = iw + pad * 2; H = ih + pad * 2; ox = pad; oy = pad;
+  view.width = W; view.height = H;
+  gl.viewport(0, 0, W, H);
+  gl.uniform2f(uSize, W, H);
+
+  const ts = Math.min(1, Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)) / Math.max(sw, sh));
+  const tc = document.createElement('canvas');
+  tc.width = Math.max(1, Math.round(sw * ts)); tc.height = Math.max(1, Math.round(sh * ts));
+  tc.getContext('2d').drawImage(src, 0, 0, tc.width, tc.height);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tc);
+
+  const cell = LONG / 90;
+  cols = Math.max(4, Math.round(iw / cell)); rows = Math.max(4, Math.round(ih / cell));
+  n = (cols + 1) * (rows + 1);
+  rest = new Float32Array(n * 2); disp = new Float32Array(n * 2); vel = new Float32Array(n * 2);
+  wgt = new Float32Array(n); pos = new Float32Array(n * 2);
+  const uv = new Float32Array(n * 2);
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++){
+    const k = (j * (cols + 1) + i) * 2;
+    uv[k] = i / cols; uv[k+1] = j / rows;
+    rest[k] = ox + uv[k] * iw; rest[k+1] = oy + uv[k+1] * ih;
+  }
+  const idx = new Uint16Array(cols * rows * 6); let q = 0;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+    const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1;
+    idx[q++] = a; idx[q++] = b; idx[q++] = c; idx[q++] = b; idx[q++] = d; idx[q++] = c;
+  }
+  idxCount = idx.length;
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(aUV); gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  holding = false; lastGesture = null; grabAt = null;
+}
+
+function setWeights(px, py, r){
+  /* 반경 r 밖은 0: 잡은 부위만 움직인다 */
+  const inv = 1 / (r * r);
+  for (let i = 0; i < n; i++){
+    const dx = rest[i*2] - px, dy = rest[i*2+1] - py;
+    const q = 1 - (dx*dx + dy*dy) * inv;
+    wgt[i] = q > 0 ? q * q * q : 0;
+  }
+}
+const radiusPx = () => Math.max(iw, ih) * settings.radius / 100;
+/* 끄는 양을 반경 × 늘어남 값에서 부드럽게 멈추게 해서 그림이 접히거나 찢어지지 않게 한다 */
+function soften(dx, dy, r){
+  const len = Math.hypot(dx, dy); if (len < 1e-6) return [0, 0];
+  const lim = r * settings.strength / 100, k = lim * Math.tanh(len / lim) / len;
+  return [dx * k, dy * k];
+}
+
+/* 스프링 한 걸음. hold면 잡힌 점들이 (끄는 양 × 가중치)를 따라가고, 아니면 제자리로 출렁이며 돌아간다 */
+function step(dt, hold, tx, ty){
+  const s = (frozen ? frozen.soft : settings.soft) / 100;
+  let k, c, kc;
+  if (hold){ k = 1400; c = 2 * Math.sqrt(k); kc = 60; }
+  else { k = 330 - 250 * s; c = 2 * (0.30 - 0.16 * s) * Math.sqrt(k); kc = 90; }
+  const cw = cols + 1;
+  let maxE = 0;
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++){
+    const v = j * cw + i, a = v * 2;
+    if (wgt[v] === 0 && Math.abs(disp[a]) + Math.abs(disp[a+1]) + Math.abs(vel[a]) + Math.abs(vel[a+1]) < 0.02){
+      disp[a] = disp[a+1] = vel[a] = vel[a+1] = 0; continue;
+    }
+    let sx = 0, sy = 0, m = 0;
+    if (i > 0){ sx += disp[a-2]; sy += disp[a-1]; m++; }
+    if (i < cols){ sx += disp[a+2]; sy += disp[a+3]; m++; }
+    if (j > 0){ sx += disp[a-cw*2]; sy += disp[a-cw*2+1]; m++; }
+    if (j < rows){ sx += disp[a+cw*2]; sy += disp[a+cw*2+1]; m++; }
+    const gx = hold ? wgt[v] * tx : 0, gy = hold ? wgt[v] * ty : 0;
+    const ax = k * (gx - disp[a]) + kc * (sx / m - disp[a]) - c * vel[a];
+    const ay = k * (gy - disp[a+1]) + kc * (sy / m - disp[a+1]) - c * vel[a+1];
+    vel[a] += ax * dt; vel[a+1] += ay * dt;
+    disp[a] += vel[a] * dt; disp[a+1] += vel[a+1] * dt;
+    const e = Math.abs(disp[a]) + Math.abs(disp[a+1]) + (Math.abs(vel[a]) + Math.abs(vel[a+1])) * 0.05;
+    if (e > maxE) maxE = e;
+  }
+  return maxE;
+}
+
+function hexRGB(h){ const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+function render(){
+  for (let i = 0; i < n * 2; i++) pos[i] = rest[i] + disp[i];
+  const [r, g, b] = hexRGB(frozen ? frozen.bg : settings.bg);
+  gl.clearColor(r / 255, g / 255, b / 255, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+  gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_SHORT, 0);
+}
+
+/* ---------- 동작 기록: 픽셀 대신 동작을 저장해 두고, GIF를 구울 때 그대로 두 번 재생한다 ---------- */
+let script = [], init = null, pendingGrab = null, frozen = null;
+const snapshotState = () => ({disp:disp.slice(), vel:vel.slice(), wgt:wgt.slice()});
+function restoreState(st){ disp.set(st.disp); vel.set(st.vel); wgt.set(st.wgt); }
+const cap = document.createElement('canvas');
+const cctx = cap.getContext('2d', {willReadFrequently:true});
+let ow = 0, oh = 0, crop = null;
+function planOutput(){
+  crop = {x:ox, y:oy, w:iw, h:ih};                 /* 여백 없이 사진 크기 그대로 */
+  const sc = Math.min(1, +settings.size / Math.max(crop.w, crop.h));
+  ow = Math.max(2, Math.round(crop.w * sc)); oh = Math.max(2, Math.round(crop.h * sc));
+  cap.width = ow; cap.height = oh;
+  cctx.imageSmoothingEnabled = true; cctx.imageSmoothingQuality = 'high';
+}
+const BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function grabKeys(keys){
+  cctx.drawImage(view, crop.x, crop.y, crop.w, crop.h, 0, 0, ow, oh);
+  const d = cctx.getImageData(0, 0, ow, oh).data;
+  for (let y = 0, i = 0, p = 0; y < oh; y++) for (let x = 0; x < ow; x++, i++, p += 4){
+    const t = (BAYER[((y & 3) << 2) | (x & 3)] - 7.5) * 0.4;
+    let r = d[p] + t, g = d[p+1] + t, b = d[p+2] + t;
+    r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+    keys[i] = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+  }
+}
+async function play(onFrame){
+  restoreState(init);
+  render(); onFrame();
+  let f = 1;
+  for (let i = 0; i < script.length; i++){
+    const e = script[i];
+    if (e.g) setWeights(e.g.x, e.g.y, e.g.r);
+    if (e.zero){ disp.fill(0); vel.fill(0); } else step(1 / 60, e.h, e.x, e.y);
+    if ((i + 1) % 2 === 0 || i === script.length - 1){
+      render(); onFrame();
+      if (++f % 3 === 0) await new Promise(r => setTimeout(r));
+    }
+  }
+}
+
+/* ---------- GIF 인코더 ---------- */
+function buildPalette(hist){
+  const keys = []; for (let k = 0; k < 262144; k++) if (hist[k]) keys.push(k);
+  const ch = [k => k >> 12, k => (k >> 6) & 63, k => k & 63];
+  const mk = ks => {
+    let cnt = 0, best = 0, axis = 0;
+    for (let a = 0; a < 3; a++){
+      let lo = 63, hi = 0;
+      for (const k of ks){ const v = ch[a](k); if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi - lo > best){ best = hi - lo; axis = a; }
+    }
+    for (const k of ks) cnt += hist[k];
+    return {ks, cnt, range:best, axis};
+  };
+  let boxes = [mk(keys)];
+  while (boxes.length < 255){                       /* 255번은 '안 바뀐 픽셀'용 투명색 */
+    let bi = -1, bs = 0;
+    boxes.forEach((b, i) => { if (b.ks.length > 1){ const sc = b.cnt * (b.range + 1); if (sc > bs){ bs = sc; bi = i; } } });
+    if (bi < 0) break;
+    const b = boxes[bi], f = ch[b.axis];
+    b.ks.sort((x, y) => f(x) - f(y));
+    let acc = 0, cut = 1;
+    for (let i = 0; i < b.ks.length - 1; i++){ acc += hist[b.ks[i]]; cut = i + 1; if (acc >= b.cnt / 2) break; }
+    boxes.splice(bi, 1, mk(b.ks.slice(0, cut)), mk(b.ks.slice(cut)));
+  }
+  const pal = new Uint8Array(768), lut = new Uint8Array(262144);
+  boxes.forEach((b, i) => {
+    let r = 0, g = 0, bl = 0;
+    for (const k of b.ks){ const c = hist[k]; r += (k >> 12) * c; g += ((k >> 6) & 63) * c; bl += (k & 63) * c; lut[k] = i; }
+    const e = v => { v = Math.round(v / b.cnt); return (v << 2) | (v >> 4); };
+    pal[i*3] = e(r); pal[i*3+1] = e(g); pal[i*3+2] = e(bl);
+  });
+  return {pal, lut};
+}
+class Bytes{
+  constructor(){ this.b = new Uint8Array(1 << 16); this.n = 0; }
+  need(k){ if (this.n + k > this.b.length){ const nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k)); nb.set(this.b); this.b = nb; } }
+  u8(v){ this.need(1); this.b[this.n++] = v; }
+  u16(v){ this.need(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >> 8) & 255; }
+  str(s){ for (let i = 0; i < s.length; i++) this.u8(s.charCodeAt(i)); }
+  arr(a){ this.need(a.length); this.b.set(a, this.n); this.n += a.length; }
+}
+function lzw(out, px){
+  const MIN = 8, CLEAR = 256, EOI = 257;
+  out.u8(MIN);
+  const blk = new Uint8Array(255); let bn = 0, cur = 0, bits = 0, size = MIN + 1, next = EOI + 1;
+  const emit = code => {
+    cur |= code << bits; bits += size;
+    while (bits >= 8){ blk[bn++] = cur & 255; cur >>>= 8; bits -= 8; if (bn === 255){ out.u8(255); out.arr(blk); bn = 0; } }
+  };
+  let dict = new Map();
+  emit(CLEAR);
+  let prefix = px[0];
+  for (let i = 1; i < px.length; i++){
+    const k = px[i], key = (prefix << 8) | k, hit = dict.get(key);
+    if (hit !== undefined){ prefix = hit; continue; }
+    emit(prefix);
+    if (next === 4096){ emit(CLEAR); dict = new Map(); next = EOI + 1; size = MIN + 1; }
+    else { if (next >= (1 << size)) size++; dict.set(key, next++); }
+    prefix = k;
+  }
+  emit(prefix); emit(EOI);
+  if (bits > 0) { blk[bn++] = cur & 255; if (bn === 255){ out.u8(255); out.arr(blk); bn = 0; } }
+  if (bn){ out.u8(bn); out.arr(blk.subarray(0, bn)); }
+  out.u8(0);
+}
+function gifHeader(o, w, h, pal){
+  o.str('GIF89a'); o.u16(w); o.u16(h); o.u8(0xF7); o.u8(0); o.u8(0);
+  o.arr(pal);
+  o.u8(0x21); o.u8(0xFF); o.u8(11); o.str('NETSCAPE2.0'); o.u8(3); o.u8(1); o.u16(0); o.u8(0);
+}
+function gifFrame(o, w, h, px, first, delay){
+  o.u8(0x21); o.u8(0xF9); o.u8(4); o.u8(first ? 0x04 : 0x05); o.u16(delay); o.u8(255); o.u8(0);
+  o.u8(0x2C); o.u16(0); o.u16(0); o.u16(w); o.u16(h); o.u8(0);
+  lzw(o, px);
+}
+
+/* ---------- 결과 ---------- */
+let busy = false, recording = false, gifBlob = null, gifUrl = null, downloads = null;
+const standalone = !window.claude;   /* 깃허브 페이지 등 일반 웹에서는 브라우저 다운로드를 쓴다 */
+function setBusy(b){ busy = b; $('auto').disabled = b; $('record').disabled = b && !recording; $('file').disabled = b; }
+async function makeGif(){
+  setBusy(true);
+  frozen = {soft:settings.soft, bg:settings.bg};
+  try {
+    planOutput();
+    const N = ow * oh, keys = new Uint32Array(N), hist = new Uint32Array(262144);
+    const total = 1 + Math.ceil(script.length / 2);
+    let f = 0;
+    await play(() => { grabKeys(keys); for (let i = 0; i < N; i++) hist[keys[i]]++; statusEl.textContent = '색 고르는 중… ' + (++f) + ' / ' + total + '장'; });
+    const {pal, lut} = buildPalette(hist);
+    const o = new Bytes(); gifHeader(o, ow, oh, pal);
+    const px = new Uint8Array(N), prev = new Uint8Array(N);
+    f = 0;
+    await play(() => {
+      grabKeys(keys);
+      const first = f === 0;
+      for (let i = 0; i < N; i++){ const c = lut[keys[i]]; px[i] = (!first && c === prev[i]) ? 255 : c; prev[i] = c; }
+      gifFrame(o, ow, oh, px, first, f % 3 === 1 ? 4 : 3);
+      statusEl.textContent = 'GIF 굽는 중… ' + (++f) + ' / ' + total + '장';
+    });
+    o.u8(0x3B);
+    const blob = new Blob([o.b.slice(0, o.n)], {type:'image/gif'});
+    gifBlob = blob;
+    if (gifUrl) URL.revokeObjectURL(gifUrl);
+    gifUrl = URL.createObjectURL(blob);
+    $('out').src = gifUrl; $('out').hidden = false; $('empty').hidden = true;
+    $('save').hidden = !(downloads || standalone); $('saveHint').hidden = !!(downloads || standalone);
+    const mb = blob.size / 1048576;
+    statusEl.textContent = '완성! ' + ow + '×' + oh + 'px, ' + f + '장, ' + (mb >= 1 ? mb.toFixed(1) + 'MB' : Math.round(blob.size / 1024) + 'KB');
+  } catch (e) {
+    statusEl.textContent = 'GIF를 만들다가 문제가 생겼어요. 크기를 줄여서 다시 해 보세요.';
+  }
+  frozen = null;
+  setBusy(false);
+}
+if (window.claude?.use) window.claude.use('downloads').then(d => {
+  downloads = d;
+  if (d && gifBlob){ $('save').hidden = false; $('saveHint').hidden = true; }
+}).catch(() => {});
+$('save').addEventListener('click', async () => {
+  if (!gifBlob) return;
+  if (standalone){ const a = document.createElement('a'); a.href = gifUrl; a.download = 'mochi.gif'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  if (!downloads) return;
+  try { await downloads.save({filename:'mochi.gif', data:gifBlob}); statusEl.textContent = '저장했어요.'; }
+  catch (e) {
+    if (e && e.code === 'declined') statusEl.textContent = '저장을 취소했어요.';
+    else { statusEl.textContent = '여기서는 버튼으로 저장할 수 없어요. GIF를 우클릭하거나 길게 눌러 저장해 주세요.'; $('saveHint').hidden = false; }
+  }
+});
+
+/* ---------- 자동 GIF: 당김 → 잠깐 멈춤 → 놓음 → 출렁임 ---------- */
+$('auto').addEventListener('click', async () => {
+  if (busy || recording) return;
+  const g = lastGesture ? {...lastGesture} : {px:ox + iw * 0.74, py:oy + ih * 0.52, dx:pad * 0.85, dy:-pad * 0.12, r:radiusPx()};
+  [g.dx, g.dy] = soften(g.dx, g.dy, g.r);
+  setBusy(true);
+  frozen = {soft:settings.soft, bg:settings.bg};
+  disp.fill(0); vel.fill(0);
+  setWeights(g.px, g.py, g.r);
+  init = snapshotState(); script = [];
+  const dt = 1 / 60, PULL = 34, HOLD = 16, MAX = 170;
+  const run = e => { script.push(e); return step(dt, e.h, e.x, e.y); };
+  for (let i = 1; i <= PULL; i++){ const t = i / PULL, e = 1 - Math.pow(1 - t, 3); run({h:true, x:g.dx * e, y:g.dy * e}); }
+  for (let i = 0; i < HOLD; i++) run({h:true, x:g.dx, y:g.dy});
+  for (let rel = 1; rel <= MAX; rel++){ const e = run({h:false, x:0, y:0}); if (rel > 20 && e < 0.5) break; }
+  script.push({zero:true});
+  await makeGif();
+});
+
+/* ---------- 직접 녹화 ---------- */
+const MAXREC = 300;
+function stopRecording(){
+  recording = false;
+  $('record').textContent = '직접 녹화 시작'; $('recTag').classList.remove('on');
+  if (script.length > 10) makeGif(); else { statusEl.textContent = '녹화된 장면이 없어요.'; setBusy(false); }
+}
+$('record').addEventListener('click', () => {
+  if (recording) return stopRecording();
+  if (busy) return;
+  init = snapshotState(); script = []; pendingGrab = null; recording = true;
+  setBusy(true); $('record').disabled = false;
+  $('record').textContent = '녹화 끝내고 GIF 만들기'; $('recTag').classList.add('on');
+  statusEl.textContent = '녹화 중이에요. 마음껏 당겨 보세요. (최대 5초)';
+});
+
+/* ---------- 포인터 ---------- */
+function toWorld(e){ const r = view.getBoundingClientRect(); return {x:(e.clientX - r.left) / r.width * W, y:(e.clientY - r.top) / r.height * H}; }
+view.addEventListener('pointerdown', e => {
+  if (busy && !recording) return;
+  view.setPointerCapture(e.pointerId);
+  grabAt = toWorld(e); drag = {x:0, y:0}; holding = true;
+  setWeights(grabAt.x, grabAt.y, radiusPx());
+  pendingGrab = {x:grabAt.x, y:grabAt.y, r:radiusPx()};
+  view.classList.add('grab');
+});
+view.addEventListener('pointermove', e => {
+  if (!holding) return;
+  const p = toWorld(e); drag.x = p.x - grabAt.x; drag.y = p.y - grabAt.y;
+});
+function release(){
+  if (!holding) return;
+  holding = false; view.classList.remove('grab');
+  if (Math.hypot(drag.x, drag.y) > 6){
+    lastGesture = {px:grabAt.x, py:grabAt.y, dx:drag.x, dy:drag.y, r:radiusPx()};
+    if (!recording && !busy) statusEl.textContent = '좋아요! 이 동작으로 GIF를 만들 수 있어요.';
+  }
+}
+view.addEventListener('pointerup', release);
+view.addEventListener('pointercancel', release);
+
+/* ---------- 화면 루프 ---------- */
+let prev = performance.now(), acc = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  if (busy && !recording) { prev = now; return; }
+  acc += Math.min(0.1, (now - prev) / 1000); prev = now;
+  let k = 0;
+  const [ex, ey] = holding ? soften(drag.x, drag.y, radiusPx()) : [0, 0];
+  while (acc >= 1 / 60 && k++ < 5){
+    if (recording && script.length < MAXREC){ script.push({h:holding, x:ex, y:ey, g:pendingGrab}); pendingGrab = null; }
+    step(1 / 60, holding, ex, ey); acc -= 1 / 60;
+  }
+  render();
+  if (recording){
+    $('recTime').textContent = (script.length / 60).toFixed(1) + '초';
+    if (script.length >= MAXREC) stopRecording();
+  }
+}
+
+/* ---------- 사진 넣기 ---------- */
+function loadFile(file){
+  if (!file || !file.type.startsWith('image/') || busy) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    setImage(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url);
+    $('imgTag').textContent = '아무 데나 잡고 쭉 당겨 보세요.';
+    statusEl.textContent = '먼저 사진을 잡고 한 번 당겨 보세요.';
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); statusEl.textContent = '이 파일은 열 수 없어요. PNG나 JPG 사진으로 다시 해 보세요.'; };
+  img.src = url;
+}
+$('file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+const stage = $('stage');
+stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drop'); });
+stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drop'); loadFile(e.dataTransfer.files[0]); });
+addEventListener('paste', e => { for (const it of e.clipboardData?.items || []) if (it.type.startsWith('image/')) return loadFile(it.getAsFile()); });
+
+/* ---------- 예시 그림 ---------- */
+function demo(){
+  const c = document.createElement('canvas'); c.width = 520; c.height = 440;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f3c9d6'; x.beginPath(); x.ellipse(260, 395, 190, 26, 0, 0, 7); x.fill();
+  const g = x.createRadialGradient(220, 170, 30, 260, 240, 260);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f4e4ea');
+  x.fillStyle = g; x.strokeStyle = '#3b2430'; x.lineWidth = 7; x.lineJoin = 'round';
+  x.beginPath();
+  x.moveTo(60, 380); x.bezierCurveTo(20, 250, 110, 70, 260, 70); x.bezierCurveTo(410, 70, 500, 250, 460, 380);
+  x.bezierCurveTo(400, 402, 120, 402, 60, 380); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#f7a8c0'; x.globalAlpha = .75;
+  x.beginPath(); x.ellipse(140, 270, 34, 22, 0, 0, 7); x.fill();
+  x.beginPath(); x.ellipse(380, 270, 34, 22, 0, 0, 7); x.fill();
+  x.globalAlpha = 1; x.fillStyle = '#3b2430';
+  x.beginPath(); x.arc(190, 230, 11, 0, 7); x.fill();
+  x.beginPath(); x.arc(330, 230, 11, 0, 7); x.fill();
+  x.lineWidth = 6; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(238, 258); x.quadraticCurveTo(249, 274, 260, 258); x.quadraticCurveTo(271, 274, 282, 258); x.stroke();
+  return c;
+}
+
+function start(saved){
+  applySettings(saved);
+  const d = demo(); setImage(d, d.width, d.height);
+  requestAnimationFrame(loop);
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>
